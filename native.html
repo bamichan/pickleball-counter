@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="disabled-adaptations" content="watch">
+<title>PB Counter v0.3.1</title>
+<style>
+*{box-sizing:border-box}
+html{background:#101214;color:#fff;color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,sans-serif;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0 auto;padding:3px;max-width:360px;text-align:center}
+button,select{font:inherit;color:inherit;border:0;border-radius:7px;touch-action:manipulation}
+button{cursor:pointer;-webkit-tap-highlight-color:rgba(255,255,255,.15);user-select:none;-webkit-user-select:none}
+button:focus-visible,select:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+button[aria-disabled=true]{opacity:.55}button:active:not([aria-disabled=true]){filter:brightness(1.2)}
+[hidden]{display:none!important}
+#game{display:flex;flex-direction:column;min-height:calc(100vh + 56px)}
+#controls{width:100%;flex:none}
+.score{display:flex;gap:4px}
+.team{flex:1;min-width:0;border:2px solid transparent;border-radius:9px;padding:3px 1px;background:#285d8f;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+.team.other{background:#a04c35}.team.serving{border-color:#fff}
+.label{font-size:clamp(14px,5.8vw,20px);font-weight:700;line-height:1.05;white-space:nowrap}
+.num{font-size:clamp(40px,21vw,66px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.num.long{font-size:clamp(23px,12vw,40px)}
+.marker{font-size:clamp(15px,6.5vw,23px);font-weight:750;line-height:1.15;white-space:nowrap}
+.toolbar{display:flex;align-items:stretch;gap:3px;margin-top:4px;min-height:36px}
+.toolbar button{flex:0 0 clamp(42px,22vw,76px);background:#34383e;font-size:clamp(14px,5.4vw,19px);font-weight:650;padding:1px;min-height:36px}
+.call{display:flex;align-items:center;justify-content:center;flex:1;min-width:0;font-size:clamp(20px,8vw,30px);font-weight:750;line-height:1.05;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.025em}
+.call.long{font-size:clamp(13px,5vw,20px)}
+.scroll-reserve{margin-top:auto;padding-top:24px;padding-bottom:4px;text-align:center}
+.scroll-reserve button{background:#34383e;color:#e0e3e7;min-height:34px;padding:4px 12px;font-size:13px}
+.settings{padding:3px;text-align:left}.settings h2{font-size:16px;margin:5px 0}.settings label{display:block;font-size:14px;margin-top:7px}.settings select{display:block;width:100%;background:#34383e;margin-top:3px;padding:5px;font-size:15px;min-height:40px}.settings p{font-size:12px;line-height:1.4;color:#c4c7cc;margin:5px 0}.row{display:flex;gap:4px;margin-top:4px}.row button{flex:1;min-width:0;background:#34383e;font-size:14px;min-height:40px;padding:2px}.version{font-size:12px;color:#c4c7cc;display:flex;justify-content:space-between;gap:4px}details{font-size:13px;text-align:left;margin-top:10px;color:#c4c7cc}details summary{padding:6px 0}details p{overflow-wrap:anywhere}#saveWarning{font-size:12px;color:#ffb199;margin:3px 0}
+@media(max-width:155px){.toolbar button{flex-basis:36px;font-size:13px}.call{font-size:17px}.marker{font-size:13px}.label{font-size:13px}}
+@media(min-width:240px){.toolbar,.toolbar button{min-height:44px}.team{padding:5px 2px;gap:2px}}
+</style>
+</head>
+<body>
+<main id="game">
+<div id="controls">
+<div class="score">
+<button type="button" class="team serving" id="winA" aria-label="自分側がラリーに勝利"><span class="label">自分</span><span class="num" id="a">0</span><span class="marker" id="markA">2番 右</span></button>
+<button type="button" class="team other" id="winB" aria-label="相手側がラリーに勝利"><span class="label">相手</span><span class="num" id="b">0</span><span class="marker" id="markB">レシーブ</span></button>
+</div>
+<div class="toolbar"><button type="button" id="undo" aria-label="直前のラリーを取り消す">戻す</button><div id="call" class="call" aria-live="polite">0-0-2</div><button type="button" id="newGame">設定</button></div>
+<p id="saveWarning" role="status" hidden>保存 NG：再起動で消える可能性</p>
+</div>
+<div class="scroll-reserve"><button type="button" id="goTop">↑ 先頭へ</button></div>
+</main>
+<section id="settings" class="settings" hidden>
+<div class="version"><span>PB Counter v0.3.1</span><span id="status" role="status">JS未起動</span></div>
+<div class="row"><button type="button" id="cancel">試合に戻る</button></div>
+<p>得点欄をタップ＝その側がラリーに勝利。白枠がサーブ側。「1番 右」は第1サーバー・右側を示します。</p>
+<h2>新規試合</h2>
+<label for="first">先攻（最初のサーブ）</label><select id="first"><option value="0">自分側</option><option value="1">相手側</option></select>
+<label for="target">勝利点数</label><select id="target"><option value="11">11点</option><option value="15">15点</option><option value="21">21点</option></select>
+<label for="margin">勝利条件</label><select id="margin"><option value="1">先取（デュースなし）</option><option value="2">2点差で勝利</option></select>
+<p>ダブルス・サイドアウト方式。開始すると現在の試合と取り消し履歴を置き換えます。</p>
+<div class="row"><button type="button" id="start" style="background:#285d8f">新規試合を開始</button></div>
+<details><summary>試合・検証情報</summary><p id="rule"></p><p id="last"></p><p id="restore"></p><p id="connection"></p><p id="session"></p><p id="visibility"></p><p id="viewport"></p><p id="screenSize"></p><p id="scrollInfo"></p><p id="initialInfo"></p><p id="beforeSettings"></p></details>
+</section>
+<script>
+(function(){
+'use strict';
+var KEY='pb-counter-v01', MAX_HISTORY=500;
+function el(id){return document.getElementById(id);}
+function newMatch(first,target,margin){return {first:first,target:target,margin:margin,current:{a:0,b:0,team:first,server:2,side:'R',last:'試合開始'},history:[],updated:null};}
+function finished(s,m){return Math.max(s.a,s.b)>=m.target && Math.abs(s.a-s.b)>=m.margin;}
+function flip(side){return side==='R'?'L':'R';}
+function next(s,winner,m){
+ if(finished(s,m))return null;
+ var n={a:s.a,b:s.b,team:s.team,server:s.server,side:s.side,last:''};
+ if(winner===s.team){if(winner===0)n.a++;else n.b++;n.side=flip(s.side);n.last='サーブ側が得点';}
+ else if(s.server===1){n.server=2;n.side=flip(s.side);n.last='第2サーバーへ交代';}
+ else{n.team=1-s.team;n.server=1;n.side='R';n.last='サイドアウト';}
+ return n;
+}
+function validScore(n){return typeof n==='number'&&isFinite(n)&&n>=0&&Math.floor(n)===n&&n<1000000;}
+function validState(s){return s&&validScore(s.a)&&validScore(s.b)&&(s.team===0||s.team===1)&&(s.server===1||s.server===2)&&(s.side==='R'||s.side==='L')&&typeof s.last==='string';}
+function validMatch(m){return m&&(m.first===0||m.first===1)&&[11,15,21].indexOf(m.target)!==-1&&[1,2].indexOf(m.margin)!==-1&&validState(m.current)&&Array.isArray(m.history)&&m.history.every(validState);}
+var match=newMatch(0,11,1),saved=false,restore='保存データなし',started=new Date().toLocaleTimeString(),vis=0,settingsOpen=false,topTimers=[],initialInfo='',beforeSettings='',controlsHeight=0;
+try{var raw=localStorage.getItem(KEY);if(raw){var p=JSON.parse(raw);if(validMatch(p)){match=p;match.history=match.history.slice(-MAX_HISTORY);restore='保存データ復元済み';}else restore='保存データ不正（新規試合）';}localStorage.setItem(KEY,JSON.stringify(match));saved=true;}catch(e){restore='保存または復元不可';}
+function available(id,enabled){el(id).setAttribute('aria-disabled',enabled?'false':'true');}
+function render(){
+ var s=match.current,done=finished(s,match),serve=s.server+'番 '+(s.side==='R'?'右':'左');
+ el('a').textContent=s.a;el('b').textContent=s.b;el('a').className='num'+(s.a>=100?' long':'');el('b').className='num'+(s.b>=100?' long':'');
+ el('winA').className='team'+(!done&&s.team===0?' serving':'');el('winB').className='team other'+(!done&&s.team===1?' serving':'');
+ el('markA').textContent=done?(s.a>s.b?'勝利':'敗北'):s.team===0?serve:'レシーブ';el('markB').textContent=done?(s.b>s.a?'勝利':'敗北'):s.team===1?serve:'レシーブ';
+ el('call').textContent=done?'終了':(s.team===0?s.a+'-'+s.b:s.b+'-'+s.a)+'-'+s.server;el('call').className='call'+(el('call').textContent.length>7?' long':'');
+ available('winA',!done);available('winB',!done);available('undo',match.history.length>0);
+ el('status').textContent=saved?'保存 OK':'保存 NG';el('saveWarning').hidden=saved;measure();
+ el('rule').textContent=match.target+'点 / '+(match.margin===2?'2点差':'先取')+' / ダブルス';
+ el('last').textContent='直前：'+s.last+(match.updated?' '+new Date(match.updated).toLocaleTimeString():'');
+ el('restore').textContent='起動時：'+restore;el('connection').textContent='通信状態（参考）：'+(navigator.onLine?'オンライン':'オフライン');el('session').textContent='ページ起動：'+started;el('visibility').textContent='表示状態の変化：'+vis+' 回';
+}
+function scrollSnapshot(){var v=window.visualViewport;return 'scrollY '+Math.round(window.pageYOffset||0)+(v?' / 可視offsetY '+Math.round(v.offsetTop)+' / scale '+v.scale:'')+' / ページ高さ '+document.documentElement.scrollHeight;}
+function measure(){var v=window.visualViewport;el('viewport').textContent='表示領域：'+window.innerWidth+' × '+window.innerHeight+' CSS px'+(v?' / 可視 '+Math.round(v.width)+' × '+Math.round(v.height):'');el('screenSize').textContent='画面：'+screen.width+' × '+screen.height+' / DPR '+window.devicePixelRatio;if(!settingsOpen)controlsHeight=Math.round(el('controls').getBoundingClientRect().height);el('scrollInfo').textContent='試合操作部 '+controlsHeight+' CSS px / '+scrollSnapshot();el('initialInfo').textContent='初回：'+initialInfo;el('beforeSettings').textContent='設定を開く直前：'+(beforeSettings||'未記録');}
+function cancelTop(){while(topTimers.length)clearTimeout(topTimers.pop());}
+function goTop(){window.scrollTo(0,0);document.documentElement.scrollTop=0;document.body.scrollTop=0;}
+function settleTop(){cancelTop();goTop();[80,240,500].forEach(function(ms){topTimers.push(setTimeout(function(){goTop();measure();},ms));});}
+['touchstart','pointerdown','wheel','keydown'].forEach(function(event){window.addEventListener(event,cancelTop,{passive:true});});
+function persist(){match.updated=new Date().toISOString();try{localStorage.setItem(KEY,JSON.stringify(match));saved=true;}catch(e){saved=false;}render();}
+function rally(winner){if(settingsOpen)return;var n=next(match.current,winner,match);if(!n)return;match.history.push(match.current);if(match.history.length>MAX_HISTORY)match.history.shift();match.current=n;persist();}
+function undo(){if(settingsOpen||!match.history.length)return;match.current=match.history.pop();persist();}
+function showSettings(show){cancelTop();if(show)beforeSettings=scrollSnapshot();settingsOpen=show;el('game').hidden=show;el('settings').hidden=!show;if(show){goTop();el('first').value=String(match.first);el('target').value=String(match.target);el('margin').value=String(match.margin);}else settleTop();measure();}
+el('winA').onclick=function(){rally(0);};el('winB').onclick=function(){rally(1);};el('undo').onclick=undo;
+el('goTop').onclick=function(){settleTop();};el('newGame').onclick=function(){showSettings(true);};el('cancel').onclick=function(){showSettings(false);};
+el('start').onclick=function(){if(!settingsOpen)return;var m=newMatch(Number(el('first').value),Number(el('target').value),Number(el('margin').value));if(!validMatch(m))return;match=m;showSettings(false);persist();};
+window.addEventListener('resize',measure);if(window.visualViewport)window.visualViewport.addEventListener('resize',measure);window.addEventListener('online',render);window.addEventListener('offline',render);window.addEventListener('pageshow',function(){render();});document.addEventListener('visibilitychange',function(){vis++;render();});try{if('scrollRestoration' in history)history.scrollRestoration='manual';}catch(e){}initialInfo=scrollSnapshot();render();settleTop();
+})();
+</script>
+</body>
+</html>
