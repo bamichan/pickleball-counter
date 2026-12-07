@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="disabled-adaptations" content="watch">
-<title>PB Counter v0.4</title>
+<title>PB Counter v0.4.1</title>
 <style>
 *{box-sizing:border-box}
 html{background:#101214;color:#fff;color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,sans-serif;-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -48,7 +48,7 @@ button[aria-disabled=true]{opacity:.55}button:active:not([aria-disabled=true]){f
 <div class="scroll-reserve" aria-hidden="true"></div>
 </main>
 <section id="settings" class="settings" hidden>
-<div class="version"><span>PB Counter v0.4</span><span id="status" role="status">JS未起動</span></div>
+<div class="version"><span>PB Counter v0.4.1</span><span id="status" role="status">JS未起動</span></div>
 <div class="row"><button type="button" id="cancel">試合に戻る</button></div>
 <p>得点欄をタップ＝その側がラリーに勝利。白枠がサーブ側。「1番 右」は第1サーバー・右側を示します。</p>
 <p>上部が見切れる場合はDigital Crownを回して表示を調整してください。</p>
@@ -58,7 +58,7 @@ button[aria-disabled=true]{opacity:.55}button:active:not([aria-disabled=true]){f
 <label for="margin">勝利条件</label><select id="margin"><option value="1">先取（デュースなし）</option><option value="2">2点差で勝利</option></select>
 <p>ダブルス・サイドアウト方式。開始すると現在の試合と取り消し履歴を置き換えます。</p>
 <div class="row"><button type="button" id="start" style="background:#285d8f">新規試合を開始</button></div>
-<details><summary>試合・検証情報</summary><p id="rule"></p><p id="last"></p><p id="restore"></p><p id="connection"></p><p id="session"></p><p id="visibility"></p><p id="viewport"></p><p id="screenSize"></p><p id="scrollInfo"></p><p id="initialInfo"></p><p id="beforeSettings"></p><p id="afterFirstPaint"></p><p id="layoutMode"></p></details>
+<details><summary>試合・検証情報</summary><p id="rule"></p><p id="last"></p><p id="restore"></p><p id="connection"></p><p id="session"></p><p id="visibility"></p><p id="viewport"></p><p id="screenSize"></p><p id="scrollInfo"></p><p id="initialInfo"></p><p id="beforeSettings"></p><p id="afterFirstPaint"></p><p id="layoutMode"></p><p id="returnBefore"></p><p id="returnReset"></p><p id="returnAfter"></p><p id="returnPaint"></p></details>
 </section>
 <script>
 (function(){
@@ -79,7 +79,7 @@ function next(s,winner,m){
 function validScore(n){return typeof n==='number'&&isFinite(n)&&n>=0&&Math.floor(n)===n&&n<1000000;}
 function validState(s){return s&&validScore(s.a)&&validScore(s.b)&&(s.team===0||s.team===1)&&(s.server===1||s.server===2)&&(s.side==='R'||s.side==='L')&&typeof s.last==='string';}
 function validMatch(m){return m&&(m.first===0||m.first===1)&&[11,15,21].indexOf(m.target)!==-1&&[1,2].indexOf(m.margin)!==-1&&validState(m.current)&&Array.isArray(m.history)&&m.history.every(validState);}
-var match=newMatch(0,11,1),saved=false,restore='保存データなし',started=new Date().toLocaleTimeString(),vis=0,settingsOpen=false,initialInfo='',beforeSettings='',afterFirstPaint='',controlsHeight=0,viewSwitch=0;
+var match=newMatch(0,11,1),saved=false,restore='保存データなし',started=new Date().toLocaleTimeString(),vis=0,settingsOpen=false,initialInfo='',beforeSettings='',afterFirstPaint='',controlsHeight=0,viewSwitch=0,returnPending=false,returnBefore="",returnReset="",returnAfter="",returnPaint="";
 try{var raw=localStorage.getItem(KEY);if(raw){var p=JSON.parse(raw);if(validMatch(p)){match=p;match.history=match.history.slice(-MAX_HISTORY);restore='保存データ復元済み';}else restore='保存データ不正（新規試合）';}localStorage.setItem(KEY,JSON.stringify(match));saved=true;}catch(e){restore='保存または復元不可';}
 function available(id,enabled){el(id).setAttribute('aria-disabled',enabled?'false':'true');}
 function render(){
@@ -95,16 +95,36 @@ function render(){
  el('restore').textContent='起動時：'+restore;el('connection').textContent='通信状態（参考）：'+(navigator.onLine?'オンライン':'オフライン');el('session').textContent='ページ起動：'+started;el('visibility').textContent='表示状態の変化：'+vis+' 回';
 }
 function scrollSnapshot(){var v=window.visualViewport,c=el('controls').getBoundingClientRect();return 'scrollY '+Math.round(window.pageYOffset||0)+(v?' / 可視offsetY '+Math.round(v.offsetTop)+' / scale '+v.scale:'')+' / ページ高さ '+document.documentElement.scrollHeight+(!settingsOpen?' / 操作部Y '+Math.round(c.top)+'〜'+Math.round(c.bottom):'');}
-function measure(){var v=window.visualViewport;el('viewport').textContent='表示領域：'+window.innerWidth+' × '+window.innerHeight+' CSS px'+(v?' / 可視 '+Math.round(v.width)+' × '+Math.round(v.height):'');el('screenSize').textContent='画面：'+screen.width+' × '+screen.height+' / DPR '+window.devicePixelRatio;if(!settingsOpen)controlsHeight=Math.round(el('controls').getBoundingClientRect().height);el('scrollInfo').textContent='試合操作部 '+controlsHeight+' CSS px / '+scrollSnapshot();el('initialInfo').textContent='初回：'+initialInfo;el('beforeSettings').textContent='設定を開く直前：'+(beforeSettings||'未記録');el('afterFirstPaint').textContent='初期描画後：'+(afterFirstPaint||'未記録');el('layoutMode').textContent='固定方式：'+getComputedStyle(el('controls')).position+' / 初回の強制スクロールなし';}
+function measure(){var v=window.visualViewport;el('viewport').textContent='表示領域：'+window.innerWidth+' × '+window.innerHeight+' CSS px'+(v?' / 可視 '+Math.round(v.width)+' × '+Math.round(v.height):'');el('screenSize').textContent='画面：'+screen.width+' × '+screen.height+' / DPR '+window.devicePixelRatio;if(!settingsOpen)controlsHeight=Math.round(el('controls').getBoundingClientRect().height);el('scrollInfo').textContent='試合操作部 '+controlsHeight+' CSS px / '+scrollSnapshot();el('initialInfo').textContent='初回：'+initialInfo;el('beforeSettings').textContent='設定を開く直前：'+(beforeSettings||'未記録');el('afterFirstPaint').textContent='初期描画後：'+(afterFirstPaint||'未記録');el('layoutMode').textContent='固定方式：'+getComputedStyle(el('controls')).position+' / 初回の強制スクロールなし';el('returnBefore').textContent='前回復帰・調整前：'+(returnBefore||'未記録');el('returnReset').textContent='前回復帰・調整後：'+(returnReset||'未記録');el('returnAfter').textContent='前回復帰・切替直後：'+(returnAfter||'未記録');el('returnPaint').textContent='前回復帰・描画後：'+(returnPaint||'未記録');}
 /* One scroll reset only when switching views. Never fight crown scrolling. */
 function resetForView(){var token=++viewSwitch;requestAnimationFrame(function(){if(token!==viewSwitch)return;window.scrollTo(0,0);measure();});}
 function persist(){match.updated=new Date().toISOString();try{localStorage.setItem(KEY,JSON.stringify(match));saved=true;}catch(e){saved=false;}render();}
 function rally(winner){if(settingsOpen)return;var n=next(match.current,winner,match);if(!n)return;match.history.push(match.current);if(match.history.length>MAX_HISTORY)match.history.shift();match.current=n;persist();}
 function undo(){if(settingsOpen||!match.history.length)return;match.current=match.history.pop();persist();}
-function showSettings(show){if(show)beforeSettings=scrollSnapshot();settingsOpen=show;el('game').hidden=show;el('settings').hidden=!show;if(show){el('first').value=String(match.first);el('target').value=String(match.target);el('margin').value=String(match.margin);}resetForView();measure();}
+function showSettings(show){
+ if(returnPending||show===settingsOpen)return;
+ if(show){
+  beforeSettings=scrollSnapshot();settingsOpen=true;el('game').hidden=true;el('settings').hidden=false;
+  el('first').value=String(match.first);el('target').value=String(match.target);el('margin').value=String(match.margin);
+  resetForView();measure();return;
+ }
+ // Reset while the settings document is still tall, before collapsing its layout.
+ // No scroll commands after revealing the game; preserve native crown/touch scrolling.
+ returnPending=true;var token=++viewSwitch;returnBefore=scrollSnapshot();returnReset=returnAfter=returnPaint='';
+ if(document.activeElement&&el('settings').contains(document.activeElement)&&document.activeElement.blur)document.activeElement.blur();
+ window.scrollTo(0,0);
+ requestAnimationFrame(function(){requestAnimationFrame(function(){
+  if(token!==viewSwitch)return;
+  returnReset=scrollSnapshot();settingsOpen=false;el('settings').hidden=true;el('game').hidden=false;returnPending=false;
+  returnAfter=scrollSnapshot();measure();
+  requestAnimationFrame(function(){requestAnimationFrame(function(){
+   if(token!==viewSwitch||settingsOpen)return;returnPaint=scrollSnapshot();measure();
+  });});
+ });});
+}
 el('winA').onclick=function(){rally(0);};el('winB').onclick=function(){rally(1);};el('undo').onclick=undo;
 el('newGame').onclick=function(){showSettings(true);};el('cancel').onclick=function(){showSettings(false);};
-el('start').onclick=function(){if(!settingsOpen)return;var m=newMatch(Number(el('first').value),Number(el('target').value),Number(el('margin').value));if(!validMatch(m))return;match=m;showSettings(false);persist();};
+el('start').onclick=function(){if(!settingsOpen||returnPending)return;var m=newMatch(Number(el('first').value),Number(el('target').value),Number(el('margin').value));if(!validMatch(m))return;match=m;showSettings(false);persist();};
 window.addEventListener('resize',measure);if(window.visualViewport)window.visualViewport.addEventListener('resize',measure);window.addEventListener('online',render);window.addEventListener('offline',render);window.addEventListener('pageshow',function(){render();});document.addEventListener('visibilitychange',function(){vis++;render();});try{if('scrollRestoration' in history)history.scrollRestoration='manual';}catch(e){}initialInfo=scrollSnapshot();render();requestAnimationFrame(function(){requestAnimationFrame(function(){if(!settingsOpen){afterFirstPaint=scrollSnapshot();measure();}});});
 })();
 </script>
